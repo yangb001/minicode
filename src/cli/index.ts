@@ -212,7 +212,7 @@ async function main() {
     }
 
     if (input.startsWith("/")) {
-      await handleCommand(input, agent, rl, config);
+      await handleCommand(input, agent, rl, config, provider);
       return;
     }
 
@@ -436,7 +436,8 @@ async function handleCommand(
   input: string,
   agent: Agent,
   rl: readline.Interface,
-  config: AgentConfig
+  config: AgentConfig,
+  provider: OpenAIProvider
 ): Promise<void> {
   const parts = input.split(/\s+/);
   const cmd = parts[0];
@@ -450,10 +451,21 @@ async function handleCommand(
       turnTimestamps.length = 0;
       console.log(color.green("Conversation history cleared."));
       break;
-    case "/model":
-      console.log(`${color.dim("Current model:")} ${color.bold(config.defaultModel)}`);
-      console.log(color.dim("Use 'minicode config set defaultModel <model>' to change."));
+    case "/model": {
+      const modelName = parts[1];
+      if (modelName) {
+        // Switch model at runtime
+        provider.setDefaultModel(modelName);
+        config.defaultModel = modelName;
+        console.log(color.green(`Model switched to: ${color.bold(modelName)}`));
+      } else {
+        // Show current model
+        console.log(`${color.dim("Current model:")} ${color.bold(config.defaultModel)}`);
+        console.log(color.dim("Usage: /model <model-name> to switch model"));
+        console.log(color.dim("Examples: /model gpt-4o, /model deepseek-chat, /model claude-3-opus"));
+      }
       break;
+    }
     case "/config":
       await handleConfigSubcommand(parts.slice(1));
       break;

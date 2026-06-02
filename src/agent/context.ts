@@ -15,8 +15,8 @@ export async function buildProjectContext(
   return { structure, instructions };
 }
 
-const DEFAULT_COMPRESS_THRESHOLD = 20;
-const DEFAULT_RECENT_COUNT = 10;
+const DEFAULT_COMPRESS_THRESHOLD = 200; // ~100 turns of conversation
+const DEFAULT_RECENT_COUNT = 20; // Keep last ~10 turns
 
 /**
  * Compress conversation history when message count exceeds the threshold.

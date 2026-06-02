@@ -50,7 +50,7 @@ export class Agent {
     this.toolRegistry = config.toolRegistry;
     this.systemPrompt = config.systemPrompt ?? DEFAULT_SYSTEM_PROMPT;
     this.maxToolRounds = config.maxToolRounds ?? 20;
-    this.compressThreshold = config.compressThreshold ?? 20;
+    this.compressThreshold = config.compressThreshold ?? 200;
     this.onText = config.onText;
     this.onToolCallStart = config.onToolCallStart;
     this.onToolResult = config.onToolResult;

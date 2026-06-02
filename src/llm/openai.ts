@@ -38,6 +38,14 @@ export class OpenAIProvider implements LLMProvider {
     this.defaultModel = config.defaultModel ?? "gpt-4o";
   }
 
+  getDefaultModel(): string {
+    return this.defaultModel;
+  }
+
+  setDefaultModel(model: string): void {
+    this.defaultModel = model;
+  }
+
   async chat(
     messages: Message[],
     tools?: ToolDefinition[],
