@@ -1,33 +1,51 @@
-import { readFile, readdir, stat } from "node:fs/promises";
-import { resolve, relative } from "node:path";
 import type { Message } from "../llm/types.js";
-
-export interface ProjectContext {
-  structure: string;
-  instructions: string | null;
-}
-
-export async function buildProjectContext(
-  cwd: string
-): Promise<ProjectContext> {
-  const structure = await getProjectStructure(cwd, 0, 2);
-  const instructions = await loadInstructions(cwd);
-  return { structure, instructions };
-}
 
 const DEFAULT_COMPRESS_THRESHOLD = 200; // ~100 turns of conversation
 const DEFAULT_RECENT_COUNT = 20; // Keep last ~10 turns
 
 /**
+ * 估算文本的 Token 数量（简单启发式）
+ * 粗略估算：1 token ≈ 4 字符（英文）或 2 字符（中文）
+ */
+function estimateTokens(text: string): number {
+  return Math.ceil(text.length / 3.5);
+}
+
+/**
+ * 计算消息历史的总 Token 数
+ */
+function estimateMessagesTokens(messages: Message[]): number {
+  let total = 0;
+  for (const msg of messages) {
+    const content = typeof msg.content === "string"
+      ? msg.content
+      : msg.content.filter(p => p.type === "text").map(p => p.text).join("");
+    total += estimateTokens(content);
+  }
+  return total;
+}
+
+/**
  * Compress conversation history when message count exceeds the threshold.
  * Keeps system prompt and the most recent messages intact,
  * summarises early messages into a single context message.
+ *
+ * @param maxTokens - Token 数量阈值，超过时触发压缩（可选）
  */
 export function compressHistory(
   messages: Message[],
   threshold: number = DEFAULT_COMPRESS_THRESHOLD,
-  recentCount: number = DEFAULT_RECENT_COUNT
+  recentCount: number = DEFAULT_RECENT_COUNT,
+  maxTokens?: number
 ): Message[] {
+  // 如果设置了 Token 阈值，优先使用
+  if (maxTokens) {
+    const currentTokens = estimateMessagesTokens(messages);
+    if (currentTokens <= maxTokens) {
+      return messages;
+    }
+  }
+
   if (messages.length <= threshold) {
     return messages;
   }
@@ -99,50 +117,4 @@ export function compressHistory(
   };
 
   return [...systemMessages, summaryMessage, ...recentMessages];
-}
-
-async function getProjectStructure(
-  dir: string,
-  depth: number,
-  maxDepth: number
-): Promise<string> {
-  if (depth > maxDepth) return "";
-
-  const entries = await readdir(dir, { withFileTypes: true });
-  const lines: string[] = [];
-  const indent = "  ".repeat(depth);
-
-  for (const entry of entries) {
-    if (
-      entry.name.startsWith(".") ||
-      entry.name === "node_modules" ||
-      entry.name === "dist"
-    )
-      continue;
-
-    const fullPath = resolve(dir, entry.name);
-    const relPath = relative(dir, fullPath);
-
-    if (entry.isDirectory()) {
-      lines.push(`${indent}${relPath}/`);
-      const sub = await getProjectStructure(fullPath, depth + 1, maxDepth);
-      if (sub) lines.push(sub);
-    } else {
-      lines.push(`${indent}${relPath}`);
-    }
-  }
-
-  return lines.join("\n");
-}
-
-async function loadInstructions(cwd: string): Promise<string | null> {
-  for (const name of ["AGENT.md", "CLAUDE.md", ".agent-instructions.md"]) {
-    try {
-      const content = await readFile(resolve(cwd, name), "utf-8");
-      return content.trim();
-    } catch {
-      // file doesn't exist, try next
-    }
-  }
-  return null;
 }

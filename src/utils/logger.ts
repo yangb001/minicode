@@ -257,6 +257,31 @@ export const logger = {
   },
 };
 
+// ── Plugin Logger ───────────────────────────────────────────────────────────
+
+export const pluginLogger = {
+  logError(params: { message: string; error?: string }): void {
+    writeToFile("plugin", {
+      event: "error",
+      message: params.message,
+      error: params.error,
+    });
+  },
+
+  logLoad(params: {
+    pluginName: string;
+    toolCount: number;
+    success: boolean;
+  }): void {
+    writeToFile("plugin", {
+      event: "load",
+      pluginName: params.pluginName,
+      toolCount: params.toolCount,
+      success: params.success,
+    });
+  },
+};
+
 export function getLogDir(): string {
   return LOG_DIR;
 }

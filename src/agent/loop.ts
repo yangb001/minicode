@@ -125,7 +125,8 @@ export class Agent {
 
       this.toolCallCount += toolCalls.length;
 
-      for (const toolCall of toolCalls) {
+      // 并行执行所有工具调用
+      const toolPromises = toolCalls.map(async (toolCall) => {
         // Generate a fallback id when the model omits it
         if (!toolCall.id) {
           toolCall.id = `call_${++toolIdCounter}_${Date.now()}`;
@@ -140,16 +141,11 @@ export class Agent {
           consecutiveCount = 1;
         }
         if (consecutiveCount >= MAX_CONSECUTIVE_SAME_CALL) {
-          const durationMs = Date.now() - runStartTime;
-          this.totalDurationMs += durationMs;
-          const msg = `Stopping: detected ${consecutiveCount} consecutive identical calls to "${toolCall.name}" with the same arguments. Likely an infinite loop.`;
-          agentLogger.logTurnEnd({
-            turnCount: this.turnCount,
-            response: msg,
-            toolCallCount: this.toolCallCount,
-            durationMs,
-          });
-          return msg;
+          return {
+            toolCall,
+            result: null as null,
+            errorMsg: `Stopping: detected ${consecutiveCount} consecutive identical calls to "${toolCall.name}" with the same arguments. Likely an infinite loop.`,
+          };
         }
 
         const result = await this.toolRegistry.execute(
@@ -158,11 +154,31 @@ export class Agent {
           toolContext
         );
 
-        this.onToolResult?.(toolCall.name, result.content);
+        return { toolCall, result, errorMsg: null };
+      });
+
+      // 等待所有工具执行完成
+      const toolResults = await Promise.all(toolPromises);
+
+      // 处理结果
+      for (const { toolCall, result, errorMsg } of toolResults) {
+        if (errorMsg) {
+          const durationMs = Date.now() - runStartTime;
+          this.totalDurationMs += durationMs;
+          agentLogger.logTurnEnd({
+            turnCount: this.turnCount,
+            response: errorMsg,
+            toolCallCount: this.toolCallCount,
+            durationMs,
+          });
+          return errorMsg;
+        }
+
+        this.onToolResult?.(toolCall.name, result!.content);
 
         this.messages.push({
           role: "tool",
-          content: result.content,
+          content: result!.content,
           toolCallId: toolCall.id,
           name: toolCall.name,
         });

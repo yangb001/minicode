@@ -1,6 +1,33 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { existsSync } from "node:fs";
+import type { PermissionMode } from "../tools/registry.js";
+
+/**
+ * 系统提示词配置
+ */
+export interface SystemPromptConfig {
+  /** 自定义基础提示词（覆盖默认值） */
+  basePrompt?: string;
+
+  /** 是否注入项目目录结构（默认 true） */
+  includeProjectStructure?: boolean;
+
+  /** 项目结构扫描深度（默认 2） */
+  projectStructureDepth?: number;
+
+  /** 指令文件名列表，按优先级排序（默认 ["AGENT.md", "CLAUDE.md", ".agent-instructions.md"]） */
+  instructionFiles?: string[];
+
+  /** 是否注入项目指令（默认 true） */
+  includeInstructions?: boolean;
+
+  /** 额外的静态指令（追加到提示词末尾） */
+  extraInstructions?: string;
+
+  /** 项目结构最大长度（字符数），超过则截断（默认 5000） */
+  maxStructureLength?: number;
+}
 
 export interface AgentConfig {
   provider: "openai";
@@ -8,6 +35,22 @@ export interface AgentConfig {
   baseUrl: string;
   defaultModel: string;
   maxToolRounds: number;
+  /** 系统提示词配置 */
+  systemPrompt?: SystemPromptConfig;
+  /** 权限模式：auto / confirm / restricted（默认 "confirm"） */
+  permissionMode?: PermissionMode;
+  /** 搜索提供商：tavily 或 none（默认 "none"） */
+  searchProvider?: "tavily" | "none";
+  /** 搜索 API Key（配合 searchProvider 使用） */
+  searchApiKey?: string;
+  /** 是否启用长期记忆（默认 true） */
+  memoryEnabled?: boolean;
+  /** 记忆文件路径（默认 ~/.minicode/memory.json） */
+  memoryPath?: string;
+  /** 是否启用插件系统（默认 true） */
+  pluginsEnabled?: boolean;
+  /** 插件目录路径（默认 ~/.minicode/plugins） */
+  pluginsDir?: string;
 }
 
 const DEFAULT_CONFIG: AgentConfig = {
@@ -16,6 +59,7 @@ const DEFAULT_CONFIG: AgentConfig = {
   baseUrl: "https://api.openai.com/v1",
   defaultModel: "gpt-4o",
   maxToolRounds: 20,
+  permissionMode: "confirm",
 };
 
 const CONFIG_PATH = resolve(
@@ -28,6 +72,7 @@ const ENV_MAP: Record<string, keyof AgentConfig> = {
   MINICODE_API_KEY: "apiKey",
   MINICODE_BASE_URL: "baseUrl",
   MINICODE_MODEL: "defaultModel",
+  MINICODE_SEARCH_API_KEY: "searchApiKey",
 };
 
 export function validateConfig(config: AgentConfig): string[] {
@@ -45,6 +90,12 @@ export function validateConfig(config: AgentConfig): string[] {
   }
   if (config.maxToolRounds < 1) {
     errors.push(`maxToolRounds must be >= 1, got ${config.maxToolRounds}.`);
+  }
+  if (config.permissionMode) {
+    const validModes: PermissionMode[] = ["auto", "confirm", "restricted"];
+    if (!validModes.includes(config.permissionMode)) {
+      errors.push(`permissionMode must be one of: ${validModes.join(", ")}, got "${config.permissionMode}".`);
+    }
   }
   return errors;
 }

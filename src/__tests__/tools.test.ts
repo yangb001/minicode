@@ -14,6 +14,7 @@ function p(path: string): string {
 function mockCtx(overrides?: Partial<ToolContext>): ToolContext {
   return {
     cwd: "/tmp",
+    permissionMode: "confirm",
     confirm: vi.fn().mockResolvedValue(true),
     ...overrides,
   };

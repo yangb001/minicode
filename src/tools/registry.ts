@@ -1,9 +1,33 @@
 import type { ToolDefinition, ToolResult } from "../llm/types.js";
 import { toolLogger } from "../utils/logger.js";
 
+/**
+ * 权限模式
+ * - auto: 所有工具自动执行，不弹出确认
+ * - confirm: 需要确认的工具弹出确认（默认行为）
+ * - restricted: 只允许只读工具
+ */
+export type PermissionMode = "auto" | "confirm" | "restricted";
+
+/**
+ * 受限模式下的白名单工具
+ */
+export const READONLY_TOOLS = new Set([
+  "read_file",
+  "list_files",
+  "grep",
+  "glob",
+  "search_web",
+  "fetch_webpage",
+  "read_image",
+  "fetch_image",
+]);
+
 export interface ToolContext {
   cwd: string;
   confirm: (message: string) => Promise<boolean>;
+  permissionMode?: PermissionMode;
+  maxResultLength?: number;  // 工具结果最大长度（字符数），超过则截断
 }
 
 export interface Tool {
@@ -51,11 +75,22 @@ export class ToolRegistry {
       };
     }
 
+    // 受限模式检查
+    if (ctx.permissionMode === "restricted" && !READONLY_TOOLS.has(name)) {
+      return {
+        toolCallId: "",
+        name,
+        content: `Error: Tool "${name}" is not allowed in restricted mode. Only read-only tools are permitted.`,
+        isError: true,
+      };
+    }
+
     const startTime = Date.now();
     try {
       const args = parseArgs(argsJson);
 
-      if (tool.requiresConfirmation) {
+      // 确认逻辑：auto 模式跳过确认，confirm 模式检查 requiresConfirmation
+      if (ctx.permissionMode === "confirm" && tool.requiresConfirmation) {
         // Build a rich summary showing all tool parameters
         const paramParts: string[] = [];
         for (const [key, value] of Object.entries(args)) {
@@ -84,7 +119,13 @@ export class ToolRegistry {
       }
 
       toolLogger.logCall({ name, args, confirmed: true });
-      const result = await tool.execute(args, ctx);
+      let result = await tool.execute(args, ctx);
+
+      // 截断过长的结果
+      if (ctx.maxResultLength && result.length > ctx.maxResultLength) {
+        result = result.slice(0, ctx.maxResultLength) + "\n\n[Result truncated...]";
+      }
+
       toolLogger.logResult({
         name,
         result,
