@@ -123,7 +123,7 @@ export function createWebSearchTool(provider: SearchProvider): Tool {
     },
     async execute(args, _ctx) {
       const query = args.query as string;
-      if (!query) return "Error: No query provided.";
+      if (!query) return "Error: The 'query' parameter is required for search_web. Example: {\"query\": \"TypeScript best practices\"}.";
 
       const maxResults = (args.max_results as number) ?? 5;
 

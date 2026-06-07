@@ -53,7 +53,7 @@ export function createGrepTool(): Tool {
     },
     async execute(args, ctx) {
       const pattern = args.pattern as string;
-      if (!pattern) return "Error: No pattern provided.";
+      if (!pattern) return "Error: The 'pattern' parameter is required for grep. Example: {\"pattern\": \"function\\\\s+\\\\w+\"}.";
       const userPath = (args.path as string) ?? ".";
       const searchPath = safePath(ctx.cwd, userPath);
       const maxResults = (args.max_results as number) ?? 100;
@@ -117,7 +117,7 @@ export function createGlobTool(): Tool {
     },
     async execute(args, ctx) {
       const pattern = args.pattern as string;
-      if (!pattern) return "Error: No pattern provided.";
+      if (!pattern) return "Error: The 'pattern' parameter is required for glob. Example: {\"pattern\": \"**/*.ts\"}.";
       const userPath = (args.path as string) ?? ".";
       const rootPath = safePath(ctx.cwd, userPath);
       const maxResults = (args.max_results as number) ?? 200;

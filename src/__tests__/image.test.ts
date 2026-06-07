@@ -140,7 +140,7 @@ describe("createReadImageTool", () => {
     const result = await tool.execute({}, mockCtx(tmpDir));
 
     expect(result).toContain("Error");
-    expect(result).toContain("No path");
+    expect(result).toContain("'path' parameter is required");
   });
 
   it("rejects path traversal", async () => {
@@ -202,7 +202,7 @@ describe("createFetchImageTool", () => {
     const result = await tool.execute({}, mockCtx("/tmp"));
 
     expect(result).toContain("Error");
-    expect(result).toContain("No URL");
+    expect(result).toContain("'url' parameter is required");
   });
 
   it("rejects non-image content type", async () => {

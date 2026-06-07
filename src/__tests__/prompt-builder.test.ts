@@ -215,6 +215,18 @@ describe("PromptBuilder", () => {
     expect(prompt).toContain("You are a helpful AI coding assistant");
   });
 
+  it("includes current date and time in the prompt", async () => {
+    const builder = new PromptBuilder({ cwd: tmpDir });
+    const prompt = await builder.build();
+
+    expect(prompt).toContain("Current date and time:");
+
+    const now = new Date();
+    const year = now.getFullYear().toString();
+    // The prompt should contain the current year at minimum
+    expect(prompt).toContain(year);
+  });
+
   it("builds prompt with all options combined", async () => {
     writeFileSync(join(tmpDir, "AGENT.md"), "Project rules.");
     writeFileSync(join(tmpDir, "app.ts"), "// app code");

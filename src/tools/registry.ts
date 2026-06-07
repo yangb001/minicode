@@ -39,9 +39,13 @@ export interface Tool {
 function parseArgs(json: string): Record<string, unknown> {
   if (!json || !json.trim()) return {};
   try {
-    return JSON.parse(json) as Record<string, unknown>;
-  } catch {
-    return {};
+    const parsed = JSON.parse(json);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new Error("Arguments must be a JSON object");
+    }
+    return parsed as Record<string, unknown>;
+  } catch (err) {
+    throw new Error(`Invalid tool arguments: ${json.slice(0, 200)}. Error: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
@@ -87,7 +91,17 @@ export class ToolRegistry {
 
     const startTime = Date.now();
     try {
-      const args = parseArgs(argsJson);
+      let args: Record<string, unknown>;
+      try {
+        args = parseArgs(argsJson);
+      } catch (err) {
+        return {
+          toolCallId: "",
+          name,
+          content: `Error: ${(err instanceof Error ? err.message : String(err))}. The tool arguments must be a valid JSON object.`,
+          isError: true,
+        };
+      }
 
       // 确认逻辑：auto 模式跳过确认，confirm 模式检查 requiresConfirmation
       if (ctx.permissionMode === "confirm" && tool.requiresConfirmation) {
@@ -115,6 +129,40 @@ export class ToolRegistry {
             content: "User denied permission to execute this tool.",
             isError: true,
           };
+        }
+      }
+
+      // 验证必填参数
+      const required = (tool.definition.parameters as Record<string, unknown>).required as string[] | undefined;
+      if (required) {
+        for (const param of required) {
+          const value = args[param];
+          if (value === undefined || value === null || value === "") {
+            return {
+              toolCallId: "",
+              name,
+              content: `Error: Missing required parameter '${param}' for tool '${name}'. Provided arguments: ${argsJson || "(empty)"}. Please include all required parameters with valid values.`,
+              isError: true,
+            };
+          }
+        }
+      }
+
+      // 验证参数类型
+      const properties = (tool.definition.parameters as Record<string, unknown>).properties as Record<string, Record<string, unknown>> | undefined;
+      if (properties) {
+        for (const [key, value] of Object.entries(args)) {
+          const propSchema = properties[key];
+          if (!propSchema) continue;
+          const expectedType = propSchema.type as string | undefined;
+          if (expectedType === "string" && typeof value !== "string") {
+            return {
+              toolCallId: "",
+              name,
+              content: `Error: Parameter '${key}' for tool '${name}' must be a string, but got ${typeof value}. Provided arguments: ${argsJson || "(empty)"}.`,
+              isError: true,
+            };
+          }
         }
       }
 

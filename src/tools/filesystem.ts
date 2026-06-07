@@ -35,7 +35,7 @@ export function createReadFileTool(): Tool {
       },
     },
     async execute(args, ctx) {
-      if (!args.path) return "Error: No path provided.";
+      if (!args.path) return "Error: The 'path' parameter is required for read_file. Example: {\"path\": \"src/index.ts\"}.";
       const filePath = safePath(ctx.cwd, args.path as string);
       const fileStat = await stat(filePath);
       if (fileStat.size > MAX_FILE_READ_SIZE) {
@@ -69,8 +69,8 @@ export function createWriteFileTool(): Tool {
     },
     requiresConfirmation: true,
     async execute(args, ctx) {
-      if (!args.path) return "Error: No path provided.";
-      if (args.content === undefined) return "Error: No content provided.";
+      if (!args.path) return "Error: The 'path' parameter is required for write_file. Example: {\"path\": \"output.txt\", \"content\": \"hello\"}.";
+      if (args.content === undefined) return "Error: The 'content' parameter is required for write_file.";
       const filePath = safePath(ctx.cwd, args.path as string);
       await writeFile(filePath, args.content as string, "utf-8");
       return `File written: ${relative(ctx.cwd, filePath)}`;
@@ -102,9 +102,9 @@ export function createEditFileTool(): Tool {
     },
     requiresConfirmation: true,
     async execute(args, ctx) {
-      if (!args.path) return "Error: No path provided.";
-      if (!args.old_string) return "Error: No old_string provided.";
-      if (args.new_string === undefined) return "Error: No new_string provided.";
+      if (!args.path) return "Error: The 'path' parameter is required for edit_file. Example: {\"path\": \"src/index.ts\", \"old_string\": \"old\", \"new_string\": \"new\"}.";
+      if (!args.old_string) return "Error: The 'old_string' parameter is required for edit_file.";
+      if (args.new_string === undefined) return "Error: The 'new_string' parameter is required for edit_file.";
       const filePath = safePath(ctx.cwd, args.path as string);
       let content = await readFile(filePath, "utf-8");
       const oldStr = args.old_string as string;

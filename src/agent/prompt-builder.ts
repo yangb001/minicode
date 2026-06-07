@@ -8,7 +8,13 @@ export interface PromptBuilderConfig {
 }
 
 const DEFAULT_BASE_PROMPT =
-  "You are a helpful AI coding assistant. You can read, write, and edit files, run shell commands, and help with software engineering tasks. Be concise and direct.";
+  `You are a helpful AI coding assistant. You can read, write, and edit files, run shell commands, and help with software engineering tasks. Be concise and direct.
+
+IMPORTANT RULES:
+- When calling a tool, you MUST provide all required parameters with valid values.
+- If a user's request does not require any tool (e.g. general questions, date/time, math, conversation), respond directly with text. Do NOT call tools unnecessarily.
+- If a tool call fails, do NOT retry with the same empty/invalid parameters. Either fix the parameters or respond to the user directly.
+- Never call a tool with empty or missing required parameters.`;
 
 const DEFAULT_INSTRUCTION_FILES = [
   "AGENT.md",
@@ -32,6 +38,9 @@ export class PromptBuilder {
 
     // 1. Base prompt
     parts.push(this.getBasePrompt());
+
+    // 1.5. Current date/time context
+    parts.push(this.getCurrentDateTimeContext());
 
     // 2. Project structure (optional)
     if (this.shouldIncludeProjectStructure()) {
@@ -61,6 +70,23 @@ export class PromptBuilder {
 
   private getBasePrompt(): string {
     return this.config.systemPrompt?.basePrompt ?? DEFAULT_BASE_PROMPT;
+  }
+
+  private getCurrentDateTimeContext(): string {
+    const now = new Date();
+    const dateStr = now.toLocaleDateString("zh-CN", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      weekday: "long",
+    });
+    const timeStr = now.toLocaleTimeString("zh-CN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    });
+    return `Current date and time: ${dateStr} ${timeStr}`;
   }
 
   private shouldIncludeProjectStructure(): boolean {

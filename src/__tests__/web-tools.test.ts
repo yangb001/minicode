@@ -313,7 +313,7 @@ describe("createWebFetchTool", () => {
     const result = await tool.execute({}, mockCtx());
 
     expect(result).toContain("Error");
-    expect(result).toContain("No URL");
+    expect(result).toContain("'url' parameter is required");
   });
 
   it("returns error on HTTP error status", async () => {

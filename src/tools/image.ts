@@ -45,7 +45,7 @@ export function createReadImageTool(): Tool {
     },
     async execute(args, ctx) {
       const userPath = args.path as string;
-      if (!userPath) return "Error: No path provided.";
+      if (!userPath) return "Error: The 'path' parameter is required for read_image. Example: {\"path\": \"screenshot.png\"}.";
 
       const filePath = safePath(ctx.cwd, userPath);
       const ext = extname(filePath).toLowerCase();
@@ -102,7 +102,7 @@ export function createFetchImageTool(): Tool {
     },
     async execute(args, _ctx) {
       const url = args.url as string;
-      if (!url) return "Error: No URL provided.";
+      if (!url) return "Error: The 'url' parameter is required for fetch_image. Example: {\"url\": \"https://example.com/image.png\"}.";
 
       // Validate URL format
       try {

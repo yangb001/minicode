@@ -63,7 +63,7 @@ export function createWebFetchTool(): Tool {
     },
     async execute(args, _ctx) {
       const url = args.url as string;
-      if (!url) return "Error: No URL provided.";
+      if (!url) return "Error: The 'url' parameter is required. Please provide a valid URL, e.g. {\"url\": \"https://example.com\"}.";
 
       // 验证 URL 格式
       try {

@@ -24,7 +24,13 @@ export interface AgentStats {
   totalDurationMs: number;
 }
 
-const DEFAULT_SYSTEM_PROMPT = `You are a helpful AI coding assistant. You can read, write, and edit files, run shell commands, and help with software engineering tasks. Be concise and direct.`;
+const DEFAULT_SYSTEM_PROMPT = `You are a helpful AI coding assistant. You can read, write, and edit files, run shell commands, and help with software engineering tasks. Be concise and direct.
+
+IMPORTANT RULES:
+- When calling a tool, you MUST provide all required parameters with valid values.
+- If a user's request does not require any tool (e.g. general questions, date/time, math, conversation), respond directly with text. Do NOT call tools unnecessarily.
+- If a tool call fails, do NOT retry with the same empty/invalid parameters. Either fix the parameters or respond to the user directly.
+- Never call a tool with empty or missing required parameters.`;
 
 export class Agent {
   private provider: LLMProvider;
@@ -66,10 +72,12 @@ export class Agent {
     // Compress history if message count exceeds threshold
     this.messages = compressHistory(this.messages, this.compressThreshold);
 
-    // Track consecutive identical tool calls to detect infinite loops
-    let lastToolCallSig = "";
-    let consecutiveCount = 0;
-    const MAX_CONSECUTIVE_SAME_CALL = 3;
+    // Track repeated round patterns to detect infinite loops
+    let recentRoundSigs = "";
+    let repeatedRoundCount = 0;
+
+    // Track consecutive rounds where ALL tool calls return errors
+    let consecutiveErrorRounds = 0;
 
     for (let round = 0; round < this.maxToolRounds; round++) {
       const fullMessages: Message[] = [
@@ -111,6 +119,28 @@ export class Agent {
         toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
       });
 
+      // Clean tool call arguments to prevent garbage parameters from being fed back to the LLM
+      if (toolCalls.length > 0) {
+        const lastMsg = this.messages[this.messages.length - 1];
+        if (lastMsg.toolCalls) {
+          for (const tc of lastMsg.toolCalls) {
+            try {
+              const parsed = JSON.parse(tc.arguments || "{}");
+              // Only keep flat objects with primitive values (string/number/boolean)
+              const cleaned: Record<string, unknown> = {};
+              for (const [k, v] of Object.entries(parsed)) {
+                if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+                  cleaned[k] = v;
+                }
+              }
+              tc.arguments = JSON.stringify(cleaned);
+            } catch {
+              tc.arguments = "{}";
+            }
+          }
+        }
+      }
+
       if (toolCalls.length === 0) {
         const durationMs = Date.now() - runStartTime;
         this.totalDurationMs += durationMs;
@@ -132,40 +162,78 @@ export class Agent {
           toolCall.id = `call_${++toolIdCounter}_${Date.now()}`;
         }
 
-        // Detect infinite loop: same tool + same args repeated N times
-        // Normalize arguments to catch variations like {} vs "" vs {"command":""}
-        let normalizedArgs: string;
-        try {
-          normalizedArgs = JSON.stringify(JSON.parse(toolCall.arguments || "{}"));
-        } catch {
-          normalizedArgs = toolCall.arguments || "";
-        }
-        const sig = `${toolCall.name}::${normalizedArgs}`;
-        if (sig === lastToolCallSig) {
-          consecutiveCount++;
-        } else {
-          lastToolCallSig = sig;
-          consecutiveCount = 1;
-        }
-        if (consecutiveCount >= MAX_CONSECUTIVE_SAME_CALL) {
-          return {
-            toolCall,
-            result: null as null,
-            errorMsg: `Stopping: detected ${consecutiveCount} consecutive identical calls to "${toolCall.name}" with the same arguments. Likely an infinite loop.`,
-          };
-        }
-
         const result = await this.toolRegistry.execute(
           toolCall.name,
           toolCall.arguments,
           toolContext
         );
 
-        return { toolCall, result, errorMsg: null };
+        return { toolCall, result, errorMsg: null as string | null };
       });
 
       // 等待所有工具执行完成
       const toolResults = await Promise.all(toolPromises);
+
+      // Round-level loop detection: compare this round's tool-call signature
+      // with the previous round's. If the same pattern repeats >= 3 times, stop.
+      const roundSigs = toolCalls
+        .map((tc) => {
+          let normalized: string;
+          try {
+            normalized = JSON.stringify(JSON.parse(tc.arguments || "{}"));
+          } catch {
+            normalized = tc.arguments || "";
+          }
+          return `${tc.name}::${normalized}`;
+        })
+        .sort()
+        .join("|");
+
+      if (roundSigs === recentRoundSigs) {
+        repeatedRoundCount++;
+      } else {
+        recentRoundSigs = roundSigs;
+        repeatedRoundCount = 1;
+      }
+
+      if (repeatedRoundCount >= 2) {
+        const errorMsg =
+          `Stopping: detected ${repeatedRoundCount} consecutive rounds with identical tool call patterns. Likely an infinite loop.`;
+        const durationMs = Date.now() - runStartTime;
+        this.totalDurationMs += durationMs;
+        agentLogger.logTurnEnd({
+          turnCount: this.turnCount,
+          response: errorMsg,
+          toolCallCount: this.toolCallCount,
+          durationMs,
+        });
+        return errorMsg;
+      }
+
+      // Consecutive error round detection: if ALL tool calls in this round
+      // returned errors, increment counter; otherwise reset.
+      const allErrors = toolResults.every(
+        ({ result }) => result && result.isError
+      );
+      if (allErrors) {
+        consecutiveErrorRounds++;
+      } else {
+        consecutiveErrorRounds = 0;
+      }
+
+      if (consecutiveErrorRounds >= 3) {
+        const errorMsg =
+          `Stopping: detected ${consecutiveErrorRounds} consecutive rounds where all tool calls failed. Likely stuck in an error loop.`;
+        const durationMs = Date.now() - runStartTime;
+        this.totalDurationMs += durationMs;
+        agentLogger.logTurnEnd({
+          turnCount: this.turnCount,
+          response: errorMsg,
+          toolCallCount: this.toolCallCount,
+          durationMs,
+        });
+        return errorMsg;
+      }
 
       // 处理结果
       for (const { toolCall, result, errorMsg } of toolResults) {
