@@ -248,7 +248,8 @@ MiniCode 支持通过 JSON 清单文件扩展自定义工具。插件文件放�
 
 ### Handler 类型
 
-**HTTP Handler** — 转发请求到 HTTP 端点：
+**HTTP Handler** — 转发请求发送到 HTTP 端点：
+
 ```json
 {
   "type": "http",
