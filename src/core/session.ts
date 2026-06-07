@@ -25,6 +25,12 @@ export interface SessionEvents {
   onToolCallStart?: (toolCall: ToolCall) => void;
   onToolResult?: (name: string, result: string, isError: boolean) => void;
   onConfirm?: (message: string) => Promise<boolean>;
+  /** API 请求信息回调 */
+  onAPIRequest?: (info: { messageCount: number; toolCount: number }) => void;
+  /** API 响应信息回调 */
+  onAPIResponse?: (info: { usage: { promptTokens: number; completionTokens: number; totalTokens: number } | null; durationMs: number; finishReason: string | null }) => void;
+  /** SSE 流数据回调 */
+  onSSEChunk?: (chunk: { type: string; data: unknown }) => void;
 }
 
 /**
@@ -65,6 +71,9 @@ export class Session {
         this.eventEmitter.emit({ type: "tool_result", name, result, isError: false });
         events.onToolResult?.(name, result, false);
       },
+      onAPIRequest: events.onAPIRequest,
+      onAPIResponse: events.onAPIResponse,
+      onSSEChunk: events.onSSEChunk,
     });
   }
 

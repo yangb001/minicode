@@ -55,4 +55,6 @@ export interface LLMOptions {
   temperature?: number;
   maxTokens?: number;
   systemPrompt?: string;
+  /** SSE 流数据回调，每次解析到一个 SSE chunk 时调用 */
+  onSSEChunk?: (chunk: { type: string; data: unknown }) => void;
 }

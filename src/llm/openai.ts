@@ -136,6 +136,9 @@ export class OpenAIProvider implements LLMProvider {
               try {
                 const chunk = JSON.parse(data);
 
+                // SSE 流数据回调
+                options?.onSSEChunk?.({ type: "sse", data: chunk });
+
                 // Parse usage info first — may arrive in a chunk with empty choices
                 if (chunk.usage) {
                   usage = {

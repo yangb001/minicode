@@ -23,10 +23,15 @@ const VERSION = "0.2.0";
 // processing a previous turn.
 let busy = false;
 
+// ── Detail mode ─────────────────────────────────────────────────────────────
+let detailMode = false;
+let sseDetailMode = false;
+
 // ── Text buffer for streaming output ─────────────────────────────────────────
 // Batches text deltas and flushes every 50ms to reduce syscalls.
 let textBuffer = "";
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let textPrefixShown = false;
 
 function flushTextBuffer() {
   if (textBuffer) {
@@ -54,6 +59,8 @@ ${color.bold(`MiniCode v${VERSION}`)} - AI Programming Assistant
 
 ${color.bold("Commands:")}
   ${color.cyan("/help")}      Show this help
+  ${color.cyan("/detail")}    Toggle detail mode (${color.dim("show API request/response info")})
+  ${color.cyan("/detail sse")} Toggle SSE stream detail (${color.dim("show raw SSE data")})
   ${color.cyan("/clear")}     Clear conversation history
   ${color.cyan("/model")}     Show or switch model
   ${color.cyan("/config")}    Config management (${color.dim("list | get <key> | set <key> <value> | path")})
@@ -156,6 +163,10 @@ async function main() {
     ctx.sessionConfig,
     {
       onText: (text) => {
+        if (!textPrefixShown) {
+          textBuffer += color.cyan("✦ ");
+          textPrefixShown = true;
+        }
         textBuffer += text;
         if (!flushTimer) {
           flushTimer = setTimeout(flushTextBuffer, 50);
@@ -168,24 +179,56 @@ async function main() {
           const parts: string[] = [];
           for (const [key, value] of Object.entries(parsed)) {
             const val = typeof value === "string" ? value : JSON.stringify(value);
-            const display = val.length > 60 ? val.slice(0, 60) + "..." : val;
+            const display = val.length > 40 ? val.slice(0, 40) + "..." : val;
             parts.push(`${key}=${display}`);
           }
           argsPreview = parts.join(", ");
         } catch {
           argsPreview = tc.arguments;
         }
-        console.log(`\n${color.yellow("[tool]")} ${color.bold(tc.name)}(${argsPreview})`);
+        console.log(`  ${color.yellow("⚙")} ${color.bold(tc.name)}(${color.dim(argsPreview)})`);
       },
-      onToolResult: (_name, result, _isError) => {
+      onToolResult: (_name, result, isError) => {
         const lines = result.split("\n");
         const preview =
           lines.length > 8
-            ? lines.slice(0, 8).join("\n") + `\n${color.dim(`... (${lines.length} lines total)`)}`
+            ? lines.slice(0, 8).join("\n") + `\n    ${color.dim(`... (${lines.length} lines total)`)}`
             : result.length > 500
               ? result.slice(0, 500) + color.dim("...")
               : result;
-        console.log(`\n${color.green("[result]")}\n${preview}`);
+        if (isError) {
+          console.log(`  ${color.red("✗")} ${color.red(preview)}`);
+        } else {
+          console.log(`  ${color.green("✓")} ${preview}`);
+        }
+      },
+      onAPIRequest: (info) => {
+        if (detailMode) {
+          console.log(color.dim("  ┌─ API Request ─────────────────────"));
+          console.log(color.dim(`  │ Messages: ${info.messageCount} | Tools: ${info.toolCount}`));
+          console.log(color.dim("  └────────────────────────────────────"));
+        }
+      },
+      onAPIResponse: (info) => {
+        if (detailMode) {
+          const u = info.usage;
+          console.log(color.dim("  ┌─ API Response ────────────────────"));
+          if (u) {
+            console.log(color.dim(`  │ Tokens: ${u.promptTokens.toLocaleString()} prompt + ${u.completionTokens.toLocaleString()} completion = ${u.totalTokens.toLocaleString()} total`));
+          }
+          console.log(color.dim(`  │ Duration: ${(info.durationMs / 1000).toFixed(1)}s`));
+          if (info.finishReason) {
+            console.log(color.dim(`  │ Finish: ${info.finishReason}`));
+          }
+          console.log(color.dim("  └────────────────────────────────────"));
+        }
+      },
+      onSSEChunk: (chunk) => {
+        if (sseDetailMode) {
+          const time = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+          const data = typeof chunk.data === "object" ? JSON.stringify(chunk.data).slice(0, 100) : String(chunk.data);
+          console.log(color.gray(`  [SSE ${time}] ${chunk.type}: ${data}`));
+        }
       },
     },
     cwd()
@@ -194,15 +237,15 @@ async function main() {
   const rl = readline.createInterface({
     input: stdin,
     output: stdout,
-    prompt: "\n> ",
+    prompt: "\n❯ ",
   });
 
-  console.log(color.bold(`MiniCode v${VERSION}`));
-  console.log(`${color.dim("Model:")} ${color.cyan(config.defaultModel)}`);
-  if (verbose) {
-    console.log(`${color.dim("Logs:")} ${color.cyan(getLogDir())}`);
-  }
-  console.log(color.dim("Type /help for commands, /quit to exit.\n"));
+  console.log(`  ${color.bold("┌─────────────────────────────────────────┐")}`);
+  console.log(`  ${color.bold("│")}  ${color.bold(`MiniCode v${VERSION}`)}${" ".repeat(Math.max(0, 31 - VERSION.length - 10))}${color.bold("│")}`);
+  console.log(`  ${color.bold("│")}  ${color.dim("Model:")} ${color.cyan(config.defaultModel)}${" ".repeat(Math.max(0, 31 - config.defaultModel.length - 7))}${color.bold("│")}`);
+  console.log(`  ${color.bold("│")}  ${color.dim("Type /help for commands")}${" ".repeat(16)}${color.bold("│")}`);
+  console.log(`  ${color.bold("└─────────────────────────────────────────┘")}`);
+  console.log("");
 
   rl.prompt();
 
@@ -249,6 +292,7 @@ async function main() {
     }
 
     busy = true;
+    textPrefixShown = false;
     try {
       // Record turn start time
       turnTimestamps.push(new Date());
@@ -257,6 +301,13 @@ async function main() {
 
       await session.send(input);
       flushTextBuffer(); // 确保最后的内容被输出
+
+      // 轮次统计行
+      const stats = session.getStats();
+      if (stats.toolCallCount > 0) {
+        const duration = (stats.totalDurationMs / 1000).toFixed(1);
+        console.log(color.dim(`  ↳ ${stats.toolCallCount} tools · ${duration}s · ${stats.totalTokens.toLocaleString()} tokens`));
+      }
     } catch (err) {
       handleError(err);
     } finally {
@@ -461,6 +512,19 @@ async function handleCommand(
     case "/help":
       console.log(HELP_TEXT);
       break;
+    case "/detail": {
+      const sub = args.trim();
+      if (sub === "sse") {
+        sseDetailMode = !sseDetailMode;
+        if (sseDetailMode) detailMode = true;
+        console.log(color.cyan(`SSE detail mode: ${sseDetailMode ? "ON" : "OFF"}`));
+      } else {
+        detailMode = !detailMode;
+        if (!detailMode) sseDetailMode = false;
+        console.log(color.cyan(`Detail mode: ${detailMode ? "ON" : "OFF"}`));
+      }
+      break;
+    }
     case "/clear":
       agent.clearHistory();
       turnTimestamps.length = 0;

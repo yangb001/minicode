@@ -13,6 +13,12 @@ export interface AgentConfig {
   onText?: (text: string) => void;
   onToolCallStart?: (toolCall: ToolCall) => void;
   onToolResult?: (name: string, result: string) => void;
+  /** API 请求信息回调 */
+  onAPIRequest?: (info: { messageCount: number; toolCount: number }) => void;
+  /** API 响应信息回调 */
+  onAPIResponse?: (info: { usage: UsageInfo | null; durationMs: number; finishReason: string | null }) => void;
+  /** SSE 流数据回调 */
+  onSSEChunk?: (chunk: { type: string; data: unknown }) => void;
 }
 
 export interface AgentStats {
@@ -42,6 +48,9 @@ export class Agent {
   private onText?: (text: string) => void;
   private onToolCallStart?: (toolCall: ToolCall) => void;
   private onToolResult?: (name: string, result: string) => void;
+  private onAPIRequest?: (info: { messageCount: number; toolCount: number }) => void;
+  private onAPIResponse?: (info: { usage: UsageInfo | null; durationMs: number; finishReason: string | null }) => void;
+  private onSSEChunk?: (chunk: { type: string; data: unknown }) => void;
 
   // Stats tracking
   private turnCount = 0;
@@ -60,6 +69,9 @@ export class Agent {
     this.onText = config.onText;
     this.onToolCallStart = config.onToolCallStart;
     this.onToolResult = config.onToolResult;
+    this.onAPIRequest = config.onAPIRequest;
+    this.onAPIResponse = config.onAPIResponse;
+    this.onSSEChunk = config.onSSEChunk;
   }
 
   async run(userInput: string, toolContext: ToolContext): Promise<string> {
@@ -89,8 +101,15 @@ export class Agent {
       let responseContent = "";
       const toolCalls: ToolCall[] = [];
       let toolIdCounter = 0;
+      const roundStartTime = Date.now();
 
-      for await (const chunk of this.provider.stream(fullMessages, tools)) {
+      // API 请求信息回调
+      this.onAPIRequest?.({
+        messageCount: fullMessages.length,
+        toolCount: tools.length,
+      });
+
+      for await (const chunk of this.provider.stream(fullMessages, tools, { onSSEChunk: this.onSSEChunk })) {
         switch (chunk.type) {
           case "text_delta":
             responseContent += chunk.text;
@@ -109,6 +128,12 @@ export class Agent {
             if (chunk.response.usage) {
               this.accumulateUsage(chunk.response.usage);
             }
+            // API 响应信息回调
+            this.onAPIResponse?.({
+              usage: chunk.response.usage ?? null,
+              durationMs: Date.now() - roundStartTime,
+              finishReason: chunk.response.finishReason,
+            });
             break;
         }
       }

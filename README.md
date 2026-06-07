@@ -62,14 +62,24 @@ node dist/index.js
 启动后即可开始对话：
 
 ```
-MiniCode v0.2.0
-Model: gpt-4o
-Type /help for commands, /quit to exit.
+  ┌─────────────────────────────────────────┐
+  │  MiniCode v0.2.0                        │
+  │  Model: gpt-4o                          │
+  │  Type /help for commands                │
+  └─────────────────────────────────────────┘
 
-> 帮我列出当前目录下的所有文件
-> 读取 src/index.ts 的内容
-> 在 src/utils 目录下创建一个 format.ts 文件
-> 运行 npm test 看看测试是否通过
+❯ 帮我列出当前目录下的所有文件
+
+✦ src/
+  agent/
+  cli/
+  ...
+
+❯ 运行 npm test
+
+  ⚙ shell(command=npm test)
+  ✓ Test Files  10 passed
+  ↳ 1 tools · 3.2s · 1,234 tokens
 ```
 
 ### 3. 启动 Web UI
@@ -182,6 +192,8 @@ node dist/index.js config set defaultModel qwen2.5-coder
 | 命令 | 说明 |
 |------|------|
 | `/help` | 显示帮助信息 |
+| `/detail` | 切换详细模式（显示 API 请求/响应信息） |
+| `/detail sse` | 切换 SSE 流详情模式（显示原始 SSE 数据） |
 | `/clear` | 清空对话历史 |
 | `/model [name]` | 查看或切换模型 |
 | `/config list\|get\|set\|path` | 配置管理 |
@@ -269,6 +281,72 @@ MiniCode 支持通过 JSON 清单文件扩展自定义工具。插件文件放�
 ```
 
 详细文档见 [插件开发指南](doc/插件开发指南.md)。
+
+## CLI 界面说明
+
+### 界面符号
+
+| 符号 | 含义 | 颜色 |
+|------|------|------|
+| `❯` | 用户输入提示符 | 默认 |
+| `✦` | AI 回复前缀 | 青色 |
+| `⚙` | 工具调用开始 | 黄色 |
+| `✓` | 工具执行成功 | 绿色 |
+| `✗` | 工具执行失败 | 红色 |
+| `↳` | 轮次统计行 | 灰色 |
+
+### 详细模式
+
+使用 `/detail` 命令切换详细模式，显示 API 请求/响应的详细信息：
+
+```
+❯ /detail
+Detail mode: ON
+
+❯ 今天几号
+
+  ┌─ API Request ─────────────────────
+  │ Messages: 6 | Tools: 12
+  └────────────────────────────────────
+  ┌─ API Response ────────────────────
+  │ Tokens: 1,234 prompt + 56 completion = 1,290 total
+  │ Duration: 2.3s
+  │ Finish: stop
+  └────────────────────────────────────
+✦ 今天是2026年6月8日。
+```
+
+使用 `/detail sse` 可进一步查看 SSE 流的原始数据。
+
+## 探索者团队 (Agent Team)
+
+项目内置了 4 人 AI 协作团队，定义在 `.claude/agents/` 目录下：
+
+| Agent | 角色 | 职责 |
+|-------|------|------|
+| `designer` | 设计师 | 需求分析、架构设计、接口定义 |
+| `developer-a` | 开发者A | 核心功能实现 |
+| `developer-b` | 开发者B | 辅助功能实现 |
+| `tester` | 测试员 | 代码审查、测试验证 |
+| `tester-b` | 测试员B | 对抗性测试、边界攻击 |
+| `explorers` | 团队编排 | 定义协作流程 |
+
+### 使用方式
+
+```
+# 完整团队流程
+> 使用探索者团队实现：[任务]
+
+# 单独调用
+> 让设计师分析：[需求]
+> 让测试员测试：[目标]
+```
+
+### 工作流程
+
+```
+需求阶段(设计师) → 开发阶段(开发者A/B) → 测试阶段(测试员A/B) → 反馈阶段(设计师验收)
+```
 
 ## 文档
 
