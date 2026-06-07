@@ -133,7 +133,14 @@ export class Agent {
         }
 
         // Detect infinite loop: same tool + same args repeated N times
-        const sig = `${toolCall.name}::${toolCall.arguments}`;
+        // Normalize arguments to catch variations like {} vs "" vs {"command":""}
+        let normalizedArgs: string;
+        try {
+          normalizedArgs = JSON.stringify(JSON.parse(toolCall.arguments || "{}"));
+        } catch {
+          normalizedArgs = toolCall.arguments || "";
+        }
+        const sig = `${toolCall.name}::${normalizedArgs}`;
         if (sig === lastToolCallSig) {
           consecutiveCount++;
         } else {

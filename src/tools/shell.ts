@@ -24,8 +24,8 @@ export function createShellTool(): Tool {
     requiresConfirmation: true,
     async execute(args, ctx) {
       const command = args.command as string | undefined;
-      if (!command) {
-        return "Error: No command provided. Please specify the 'command' parameter.";
+      if (!command || !command.trim()) {
+        return "Error: The 'command' parameter is required and cannot be empty. Please provide a valid shell command, e.g. {\"command\": \"date\"}. If you cannot determine the command, respond to the user directly instead of calling this tool.";
       }
       const timeout = (args.timeout as number) ?? 30_000;
       // TODO: Add maxBuffer option to exec to prevent OOM on huge command output (default 1MB)

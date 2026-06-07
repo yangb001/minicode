@@ -242,7 +242,7 @@ describe("createShellTool", () => {
 
     const result = await tool.execute({}, ctx);
     expect(result).toContain("Error");
-    expect(result).toContain("No command provided");
+    expect(result).toContain("'command' parameter is required");
   });
 
   it("returns (no output) for commands with no output", async () => {
